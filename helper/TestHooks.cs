@@ -250,6 +250,14 @@ namespace CupheadPort
         static void LevelChanged(Level l)
         {
             levelFrame0 = UnityEngine.Time.frameCount;
+            if (detSeed >= 0 && sceneName != null && sceneName.StartsWith("scene_level"))
+            {
+                // the level object appears some frames after its scene was loaded, as many as the load's own
+                // waits took in wall time: count the replay's frames from the scene's load (Random is seeded there)
+                UnityEngine.Debug.Log("[cupheadport bench] deterministic: " + l.GetType().Name + " appears " +
+                    (levelFrame0 - sceneFrame0) + " frames after " + sceneName + " loaded; frames counted from the load");
+                levelFrame0 = sceneFrame0;
+            }
             if (detSeed >= 0)
             {
                 // no input in a replayed level: the scripted menu presses run on wall-clock time
@@ -502,7 +510,7 @@ namespace CupheadPort
                 ml.LoseGame = null;
                 UnityEngine.Debug.Log("[cupheadport bench] godmode: the Mausoleum's urn cannot be lost");
             }
-            if (godmode == 0 || UnityEngine.Time.frameCount % 60 != 0 || setDebugInvincible == null) return;
+            if (godmode == 0 || (detSeed < 0 && UnityEngine.Time.frameCount % 60 != 0) || setDebugInvincible == null) return;
             setDebugInvincible.Invoke(null, new object[] { true });
         }
     }
