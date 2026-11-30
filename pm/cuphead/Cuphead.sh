@@ -76,6 +76,11 @@ dlc_waiting() {   # dlc_waiting <built game folder>
 
 # the pad reaches the game as an Android gamepad; Rewired maps this name as a standard pad
 export UA_PAD_NAME="Xbox Wireless Controller"
+# Unity's frames shown by a present thread of the runtime, at the panel's own size too (`full`): on the SDL display
+# path (RK3326 handhelds: Mali's GBM driver waits for the GPU at each swap) Unity's render thread no longer waits for
+# the GPU there (BattleXP G350, the Djimmi fight: 38 -> 46-48 fps). The fbdev path (H700 handhelds) starts no
+# present thread and is left as it was. The game's play is the same; Unity's frames round some pixels by 1 there
+export UA_PRESENT_THREAD=full
 # the letters the game's prompts show (buttons.txt, from the setup): "nintendo" (the default: B at the
 # bottom, A on the right) or "xbox" (A at the bottom). The buttons never move: the bottom one jumps
 [ "$(cat "$GAMEDIR/buttons.txt" 2>/dev/null)" = xbox ] && export CUPHEAD_PROMPTS=xbox

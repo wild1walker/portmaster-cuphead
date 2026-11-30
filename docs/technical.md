@@ -196,6 +196,7 @@ Set in the environment, e.g. as `export` lines in `Cuphead.sh` (after `get_contr
 | `CUPHEAD_RTFIT`, `CUPHEAD_HEAVYSPRITES`, `CUPHEAD_DECOR`, `CUPHEAD_CAMTRIM`, `CUPHEAD_ATLASTRIM` `=0` | turn off one of the helper's defaults above (for comparisons) |
 | `UA_FPS=<seconds>` | a line of frame statistics in `log.txt` every that many seconds (off by default) |
 | `UA_PAD_NAME` | the pad name the game sees (launcher default `Xbox Wireless Controller`) |
+| `UA_PRESENT_THREAD=full` | (launcher default; `=0` off) on the SDL display path (RK3326 handhelds: BattleXP G350, R36S class) Unity's frames are shown by a present thread, so Unity's render thread no longer waits at each swap for Mali's GBM driver to finish the GPU's work: G350, the Djimmi fight 38 -> 46-48 fps (p50 frame 26 -> 20 ms), a run-and-gun level 35.5 -> 37 fps; about 10-13 MB more GPU memory. The game plays the same (deterministic replays land on the same frames; Unity's own frames round 1 - 9 % of the pixels by 1, up to 11 at a few dozen pixels of a glow; SSIM >= 0.9996). The fbdev path (H700 handhelds) starts no present thread and is unchanged |
 | `CUPHEAD_ROUTE=64` | a test switch: the [64-bit build](#the-64-bit-build) on a system that can run the 32-bit one (set it above the launcher's route choice, e.g. as an `export` line right after `get_controls`) |
 
 The runtime has more `UA_*` switches of its own (its documentation, docs/runtime.md, is in its
