@@ -1,42 +1,38 @@
-# Cuphead (draft PR description for PortMaster-New)
+# Cuphead: 64-bit (aarch64) only (draft PR text for PortMaster-New; the port was merged in #2826)
 
-Adds `ports/cuphead` (the folder is `pm/cuphead/` in this repository).
+## Game Information
+- **Update for**: Cuphead (with or without The Delicious Last Course)
+- **URL**: https://github.com/wild1walker/portmaster-cuphead (port source); runtime and converter: https://github.com/wild1walker/portmaster-unity
+- Testing Thread URL: https://discord.com/channels/1122861252088172575/1564194045817782283
 
-Cuphead runs on Unity's own Android player (Unity 2017.4.9f1, ARMv7), loaded natively on the
-handheld's Linux by a small runtime (`ua_host`, from portmaster-unity: an ELF loader with the
-Android libraries and Java calls the player needs). No Android, no emulator. The port ships no game
-files and nothing from Unity.
+## What changes
+- The 32-bit (armhf) build is gone. Every handheld runs the 64-bit build the port already had for systems without 32-bit libraries: Unity 2017.4.40f1's arm64 player with the game's code on Unity's Mono for aarch64.
+- Removed: the armhf `ua_host`, `launch64.txt`, `setup64/`, the 2017.4.9f1 donor, the 32-bit player in the other donor, and the launcher's route choice, `PORT_32BIT`, `/lib32` path and 32-bit audio lines. No armhf file is left in the port.
+- `min_glibc` is 2.30.
 
-## Why the setup converts the game on the handheld
+## For players who have it installed
+- A 64-bit build already set up goes on as it is.
+- A 32-bit build has to be set up once more: the launcher asks for the game's files in `gamedata/` again. Saves are kept and copied over. The old build's game files (about 2.4 GB) are removed only once the new files are there.
 
-Cuphead is a paid game and Unity's player is Unity's, so neither can be in the zip. The player
-brings their GOG macOS copy (the Windows build has only Direct3D shaders), and the first launch
-builds the Android version from it through PortMaster's patcher: it unpacks GOG's installers,
-downloads Unity's Android player from Unity (checked by SHA-256), converts the shaders to GLES 3,
-the textures to ASTC and the settings for the handheld, and packs it all as the player's APK/OBB.
-This takes one to a few hours, once, and resumes if interrupted. The installers and the setup's
-tools are deleted afterwards.
+## Testing of this 64-bit only version
+<!-- Tick only what has run with the zip in this PR. -->
+- [ ] AmberELEC
+- [ ] dArkOS
+- [ ] muOS
+- [ ] Knulli
+- ROCKNIX
+-> [ ] Libmali
+-> [ ] Panfrost
+-> [ ] Adreno (Optional)
 
-## What is in `cuphead/`
+- [ ] 480x320 (Optional)
+- [ ] 640x480
+- [ ] 720x720 (Optional)
+- [ ] Higher resolutions (e.g., 1280x720)
 
-- `ua_host` (32-bit), `ua_host64` and `launch64.txt`: the runtime, and the 64-bit build for
-  firmwares without 32-bit support (its setup also compiles the game's code with Unity's IL2CPP).
-- `setup/patchscript`, `setup/questions.lua`: the first-launch setup and its one question
-  (texture quality).
-- `setup/pmu`: the setup's tools, a small native program (aarch64, static; source:
-  portmaster-unity's `setup-rs`) that unpacks, converts and packs the game. No PortMaster runtime
-  (Python) is needed.
-- `setup/codepatch`: patches the game's `Assembly-CSharp.dll` for the Android player (Mono.Cecil,
-  self-contained .NET); `setup/CupheadPort.dll`: the port's helper (frame-rate and memory fixes);
-  `setup/cuphead.json`: the converter's settings for Cuphead.
-- `setup64/`: the 64-bit setup and Unity's Mono for aarch64 (`mono64/`).
-- `cuphead_hotkey.gptk`: gptokeyb for the exit hotkey only (the game reads the pad through SDL).
-- `licenses/`: one `LICENSE.<component>.txt` per bundled component.
-
-Source, build scripts and tests: https://github.com/wild1walker/portmaster-cuphead and
-https://github.com/wild1walker/portmaster-unity (both MIT).
-
-## Testing
-
-Anbernic RG34XX-SP (H700), Knulli, 720x480: setup end to end, title and boss fights at about
-59-60 fps. Other firmwares, devices and resolutions are not tested yet.
+## Non-standard lines in `Cuphead.sh`
+- `run_setup`: unpacks `setup/setup.zip` with `setup/pmu`, runs PortMaster's patcher, and keeps the CPU at full speed and under its critical temperature meanwhile (`setup/cpu.txt`; restored afterwards).
+- `dlc_waiting`: the DLC can be added after the first setup.
+- `old32` and the copy of `data/`: the upgrade from the released 32-bit build, above.
+- `UA_PRESENT_THREAD=full`: RK3326 only in effect; the render thread no longer waits at each swap (G350: 38 -> 46-48 fps in one fight).
+- `buttons.txt`, `aspect.txt`, `resolution.txt`: the setup questions' answers.

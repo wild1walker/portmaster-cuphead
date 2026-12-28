@@ -13,37 +13,21 @@ else
 fi
 
 source $controlfolder/control.txt
-# Unity's Android player for Cuphead is 32-bit: a firmware without 32-bit (armhf) libraries gets
-# the 64-bit build (CUPHEAD_ROUTE=64 picks it on one that has them). A build that is set up, or a
-# setup under way, keeps its route (the libraries' check alone flipped between launches on muOS).
-# The 32-bit build tells the firmware's mod file so (PORT_32BIT: muOS then sets up its 32-bit sound)
-G="/$directory/ports/cuphead"
-ARMHF=no; [ -e /lib/ld-linux-armhf.so.3 ] && ARMHF=yes
-if [ "$CUPHEAD_ROUTE" = 64 ]; then ROUTE_WHY="CUPHEAD_ROUTE=64"
-elif [ -f "$G/.cuphead_ready" ] || [ -d "$G/gamedata/.setup" ]; then CUPHEAD_ROUTE=32; ROUTE_WHY="the 32-bit build is there"
-elif [ -f "$G/.cuphead_ready64" ] || [ -d "$G/gamedata/.setup64" ]; then CUPHEAD_ROUTE=64; ROUTE_WHY="the 64-bit build is there"
-elif [ "$ARMHF" = yes ]; then CUPHEAD_ROUTE=32; ROUTE_WHY="32-bit libraries found"
-else CUPHEAD_ROUTE=64; ROUTE_WHY="no 32-bit libraries"; fi
-[ "$CUPHEAD_ROUTE" = 32 ] && export PORT_32BIT="Y"
 [ -f "${controlfolder}/mod_${CFW_NAME}.txt" ] && source "${controlfolder}/mod_${CFW_NAME}.txt"
 get_controls
 
 GAMEDIR="/$directory/ports/cuphead"
 cd "$GAMEDIR"
 > "$GAMEDIR/log.txt" && exec > >(tee "$GAMEDIR/log.txt") 2>&1
-PORT_INFO="Cuphead port $(cat "$GAMEDIR/version.txt" 2>/dev/null || echo unknown); $CFW_NAME on $DEVICE_NAME, $DISPLAY_WIDTH x $DISPLAY_HEIGHT; $CUPHEAD_ROUTE-bit build ($ROUTE_WHY; 32-bit libraries: $ARMHF)"
+PORT_INFO="Cuphead port $(cat "$GAMEDIR/version.txt" 2>/dev/null || echo unknown); $CFW_NAME on $DEVICE_NAME, $DISPLAY_WIDTH x $DISPLAY_HEIGHT"
 echo "$PORT_INFO"
-if [ "$CUPHEAD_ROUTE" = 32 ] && [ "$ARMHF" = no ]; then
-  pm_message "The 32-bit build is set up, but this firmware's 32-bit libraries are missing right now (/lib/ld-linux-armhf.so.3). Restart the handheld and launch again; please send ports/cuphead/log.txt if it stays."
-  sleep 8
-fi
 
 # first launch: the setup builds the game from the player's copy in gamedata/ with its own tools
-# (setup/pmu, one native program). The rest of the setup's files come zipped (setup/setup.zip,
-# setup64/setup64.zip) and are unpacked before their first setup
+# (setup/pmu, one native program). The rest of the setup's files come zipped (setup/setup.zip) and
+# are unpacked before the first setup
 run_setup() {   # run_setup <patchscript> <time> [no-questions]
   $ESUDO chmod +x "$GAMEDIR/setup/pmu"
-  for z in "$GAMEDIR"/setup/*.zip "$(dirname "$1")"/*.zip; do
+  for z in "$GAMEDIR"/setup/*.zip; do
     [ -f "$z" ] || continue
     "$GAMEDIR/setup/pmu" zip-extract "$z" "$(dirname "$z")" \
       && rm -f "$z" || { pm_message "Could not unpack ${z#$GAMEDIR/}: is the card full?"; sleep 5; pm_finish; exit 1; }
@@ -86,23 +70,34 @@ export UA_PRESENT_THREAD=full
 [ "$(cat "$GAMEDIR/buttons.txt" 2>/dev/null)" = xbox ] && export CUPHEAD_PROMPTS=xbox
 export SDL_GAMECONTROLLERCONFIG="$sdl_controllerconfig"
 
-if [ "$CUPHEAD_ROUTE" = 64 ]; then
-  source "$GAMEDIR/launch64.txt"
-  exit
-fi
+# The game runs on Unity 2017.4.40f1's 64-bit player (Unity has none for Cuphead's own 2017.4.9f1) with
+# its code on Unity's Mono for aarch64; the built game and its saves are in arm64/ (.cuphead_ready64).
+# Files of earlier releases that this one does not have
+rm -rf "$GAMEDIR/ua_host64" "$GAMEDIR/launch64.txt" "$GAMEDIR/setup64" "$GAMEDIR/donor/donor-2017.4.9f1-mono-armv7.apk"
 
-[ -f "$GAMEDIR/.cuphead_ready" ] || run_setup "$GAMEDIR/setup/patchscript" "one to a few hours, once"
-if [ ! -f "$GAMEDIR/.cuphead_ready" ]; then
-  if [ -f "$GAMEDIR/gamedata/.setup/.step_game" ]; then   # (the game's files are taken in: only the rest is left)
-    pm_message "The setup stopped before it finished (log: ports/cuphead/patchlog.txt). Launch Cuphead again: it continues where it stopped."
+# An earlier release's 32-bit build (.cuphead_ready), which this release cannot run: its game files
+# (about 2.4 GB) go when the 64-bit setup has the game's files to start from, so the setup has their room;
+# its saves (data/) stay
+old32() {
+  (cd "$GAMEDIR" && rm -rf Cuphead.apk main.1.com.cupheadport.game.obb lib assets android_package.json animclips.txt plugins.map cuphead_dlc)
+  echo "the 32-bit build's game files removed (its saves stay in data/)"
+}
+if [ ! -f "$GAMEDIR/.cuphead_ready64" ] && [ -f "$GAMEDIR/.cuphead_ready" ] && [ -f "$GAMEDIR/Cuphead.apk" ] \
+   && [ -n "$(ls -A "$GAMEDIR/gamedata" 2>/dev/null | grep -vx -e PUT_GAME_FILES_HERE.txt -e .setup64)" ]; then old32; fi
+[ -f "$GAMEDIR/.cuphead_ready64" ] || run_setup "$GAMEDIR/setup/patchscript" "one to a few hours, once"
+if [ ! -f "$GAMEDIR/.cuphead_ready64" ]; then
+  # (PortMaster's error card stays until it is closed)
+  if [ -f "$GAMEDIR/gamedata/.setup64/.step_game" ]; then   # (the game's files are taken in: only the rest is left)
+    pm_show_error "The setup stopped before it finished (log: ports/cuphead/patchlog.txt). Launch Cuphead again: it continues where it stopped." --title "Setup not finished"
+  elif [ -f "$GAMEDIR/.cuphead_ready" ]; then   # (an earlier release's 32-bit build: this release cannot run it)
+    pm_show_error "This release of Cuphead is 64-bit only, and the game on this card was set up for the 32-bit build. Put Cuphead.app or GOG's macOS installers in ports/cuphead/gamedata again and launch again: the setup runs once more (one to a few hours). Your saves are kept (log: ports/cuphead/patchlog.txt)." --title "Setup needed again"
   else
-    pm_message "Cuphead is not set up yet: put Cuphead.app or GOG's macOS installers in ports/cuphead/gamedata and launch again (log: ports/cuphead/patchlog.txt)."
+    pm_show_error "Cuphead is not set up yet: put Cuphead.app or GOG's macOS installers in ports/cuphead/gamedata and launch again (log: ports/cuphead/patchlog.txt)." --title "Setup needed"
   fi
-  sleep 8
   pm_finish
   exit 1
 fi
-dlc_waiting "$GAMEDIR" && export DLC_TARGET="$GAMEDIR" && run_setup "$GAMEDIR/setup/dlcscript" "about half an hour, once" no-questions
+dlc_waiting "$GAMEDIR/arm64" && run_setup "$GAMEDIR/setup/dlcscript" "about half an hour, once" no-questions
 
 # the picture shape the setup asked for (aspect.txt: "fill", "16:9" for the game's letterbox on any
 # screen, "crop" to fill 4:3 screens too, or a shape such as "4:3" between the two),
@@ -111,19 +106,20 @@ dlc_waiting "$GAMEDIR" && export DLC_TARGET="$GAMEDIR" && run_setup "$GAMEDIR/se
 A=$(cat "$GAMEDIR/aspect.txt" 2>/dev/null); case "$A" in crop|[0-9]*:[0-9]*) export CUPHEAD_ASPECT="$A" ;; esac
 R=$(cat "$GAMEDIR/resolution.txt" 2>/dev/null); [ -n "$R" ] && [ "$R" != device ] && export UA_RENDER_SCALE="$R"
 
-export SDL_AUDIODRIVER=alsa
-# dArkOS on kernels before 5.6 (RK3326): its 32-bit alsa-lib uses PCM ioctls these kernels lack,
-# so the game's sound goes through the system's 64-bit aplay instead
-kv=$(uname -r); kmaj=${kv%%.*}; kmin=${kv#*.}; kmin=${kmin%%.*}
-if [ "$CFW_NAME" = "dArkOS" ] && { [ "$kmaj" -lt 5 ] || { [ "$kmaj" -eq 5 ] && [ "$kmin" -lt 6 ]; }; }; then
-  a="aplay -q -t raw -f S16_LE -r 48000 -c 2 --buffer-time=40000"
-  export ANDROID_SLES_OUTPUT=pipe
-  export ANDROID_SLES_PIPE_CMD="$a -D plughw:0,0 --period-time=10000 - 2>/dev/null || exec $a -"
+# the saves of an earlier release's 32-bit build (data/: files/, shared_prefs/, external/; the same
+# game package, so the same names), once, where the 64-bit build has none yet
+if [ -d "$GAMEDIR/data" ] && [ ! -d "$GAMEDIR/arm64/data" ]; then
+  mkdir -p "$GAMEDIR/arm64/data"
+  for d in files shared_prefs external; do
+    [ -d "$GAMEDIR/data/$d" ] && cp -a "$GAMEDIR/data/$d" "$GAMEDIR/arm64/data/" && echo "the 32-bit build's saves: data/$d copied to arm64/data/"
+  done
 fi
+# (if the setup did not remove that 32-bit build's game files: none of the game's were in gamedata/)
+if [ -f "$GAMEDIR/.cuphead_ready" ] && [ -d "$GAMEDIR/arm64/data" ]; then old32; rm -f "$GAMEDIR/.cuphead_ready"; fi
 
 $ESUDO chmod +x "$GAMEDIR/ua_host"
 $GPTOKEYB "ua_host" -c "$GAMEDIR/cuphead_hotkey.gptk" &
 pm_platform_helper "$GAMEDIR/ua_host"
-LD_LIBRARY_PATH=/lib32:/usr/lib32:$LD_LIBRARY_PATH ./ua_host "$GAMEDIR"
+"$GAMEDIR/ua_host" "$GAMEDIR/arm64"
 
 pm_finish

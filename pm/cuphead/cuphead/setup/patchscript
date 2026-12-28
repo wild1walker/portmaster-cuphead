@@ -1,9 +1,22 @@
 #!/bin/bash
-# First-launch setup (run by Cuphead.sh through PortMaster's patcher): builds the game for Unity's
-# Android player 2017.4.9f1 from the player's copy of Cuphead in gamedata/ (Cuphead.app from GOG or
-# Steam, or GOG's macOS installers). Each step is marked done, so an interrupted setup continues
-# where it stopped.
-GD="$GAMEDIR/gamedata"; D="$GD/Cuphead_Data"; S="$GAMEDIR/setup"; W="$GD/.setup"
+# First-launch setup (run by Cuphead.sh through PortMaster's patcher): builds the game for Unity
+# 2017.4.40f1's 64-bit Android player from the player's copy of Cuphead in gamedata/ (Cuphead.app from
+# GOG or Steam, or GOG's macOS installers). That player is an IL2CPP one; the game's own code runs there
+# on Unity's Mono: setup/mono64/2017.4/ (the layout `pmu arch-check` knows) has the runtime for aarch64,
+# the bridge the player loads as libil2cpp.so and Mono's 4.x class libraries, all built from Unity's
+# MIT-licensed Mono sources; the player comes from the port's donors. The result goes into arm64/.
+# Each step is marked done, so an interrupted setup continues where it stopped.
+# Paths relative to the port folder (GAMEDIR=.), as portmaster-unity's setup templates: on some kernels (Knulli
+# on Allwinner A133P) a freed page that starts with an absolute path on the card (pipes leave them) can deadlock
+# its FUSE driver. The script runs on by its relative name, under its own process name
+G0=${GAMEDIR:?}; cd "$G0" || { echo "PATCH_FAIL_MSG:Cannot open ports/cuphead."; exit 1; }
+case $G0 in /*) case $0 in "$G0"/*) exec "$BASH" "./${0#"$G0"/}" "$@";; esac;; esac
+{ printf %s "${0##*/}" > /proc/$$/comm; } 2>/dev/null; GAMEDIR=.
+GD="$GAMEDIR/gamedata"; S="$GAMEDIR/setup"; W="$GD/.setup64"
+D="$W/Cuphead_Data"; A="$GAMEDIR/arm64"; P="$W/player"; MP="$W/managed"
+UNITY=2017.4.40f1
+PLAYER_LIBS="$P/Variations/il2cpp/Release/Libs/arm64-v8a"
+M64="$S/mono64/2017.4"
 
 exec > >(tee -a "$GAMEDIR/patchlog.txt") 2>&1
 fail() { echo "PATCH_FAIL_MSG:$1"; echo "Patching process failed!"; exit 1; }
@@ -14,6 +27,7 @@ mkdir -p "$W" || fail "Cannot write to ports/cuphead/gamedata."
 [ -n "$RESOLUTION" ] && echo "$RESOLUTION" > "$GAMEDIR/resolution.txt"
 [ -n "$BUTTONS" ] && echo "$BUTTONS" > "$GAMEDIR/buttons.txt"
 [ -n "$TEXTURE_QUALITY" ] && echo "$TEXTURE_QUALITY" > "$GAMEDIR/texture_quality.txt"   # (setup/dlcscript's too)
+export DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1
 pm() { "$S/pmu" "$@"; }   # (setup/pmu: the setup's tools, one native program)
 . "$S/resume.txt"   # (pm_convert: the conversion run again when the kernel kills it)
 
@@ -24,7 +38,7 @@ if [ ! -f "$W/.step_game" ]; then
     APP=; UNPACKED=; for a in "$GD"/Cuphead.app "$GD"/*/Cuphead.app; do [ -f "$a/Contents/Resources/Data/globalgamemanagers" ] && APP=$a && break; done
     PKGS=$(ls -S "$GD"/*.pkg 2>/dev/null)
     if [ -z "$APP" ] && [ -n "$PKGS" ]; then
-      [ "$(df -m "$GD" | awk 'NR==2{print $4}')" -gt 9000 ] || fail "The setup needs about 10 GB free on the card."
+      [ "$(df -m "$GD" | awk 'NR==2{print $4}')" -gt 12000 ] || fail "The setup needs about 12 GB free on the card."
       step "unpacking GOG's installers"
       rm -rf "$W/pkgroot"
       pm macpkg "$W/pkgroot" $PKGS || { [ $? = 3 ] && fail "An installer in gamedata/ is incomplete (a download or copy that stopped early): copy it again (see patchlog.txt)."
@@ -44,8 +58,7 @@ if [ ! -f "$W/.step_game" ]; then
       mv -f "$d"/* "$APP/$AB/" || fail "Could not move the DLC's files."
       a=${d%/$AB}; rm -rf "$a"; rmdir "$(dirname "$a")" 2>/dev/null
     done
-    cp "$APP/Contents/Resources/"goggame-*.info "$GD/" 2>/dev/null   # (the DLC check reads them)
-    rm -rf "$GD/mono-etc"; cp -r "$APP/Contents/Mono/etc" "$GD/mono-etc" || fail "The game's Mono folder is missing."
+    cp "$APP/Contents/Resources/"goggame-*.info "$W/" 2>/dev/null   # (the DLC check reads them)
     mv "$APP/Contents/Resources/Data" "$D" || fail "Could not move the game's data."
     # (Steam's DLC check, which the code patch replaces: the DLC's bundles are in the data)
     [ -f "$D/StreamingAssets/AssetBundles/atlas_map_common_dlc" ] && touch "$W/.dlc_files"
@@ -56,15 +69,18 @@ if [ ! -f "$W/.step_game" ]; then
   touch "$W/.step_game"
 fi
 
-# 2. Unity's Android player 2017.4.9f1, from the port's donor (a small game of its own built with
-# Unity 2017.4.9f1, whose APK carries the player: no download)
-P="$W/player"
-[ -f "$P/player.json" ] || rm -f "$W/.step_player"     # (an older setup's player folder)
+# 2. Unity's 64-bit player 2017.4.40f1, from the port's donors (small games of its own built with
+# Unity 2017.4.40f1: the IL2CPP one carries the player, the Mono one the UnityEngine assemblies)
+DONOR="$GAMEDIR/donor"
 if [ ! -f "$W/.step_player" ]; then
-  step "Unity's player, from the donor"
+  step "Unity's 64-bit Android player $UNITY"
   rm -rf "$P"
-  pm player donor 2017.4.9f1 "$P" --apk "$GAMEDIR/donor/donor-2017.4.9f1-mono-armv7.apk" \
-    || fail "Could not unpack Unity's player from the donor (see patchlog.txt)."
+  pm player donor "$UNITY" "$P" --backend il2cpp --abi arm64-v8a --managed \
+    --apk "$DONOR/donor-$UNITY-il2cpp-arm64.apk" --apk "$DONOR/donor-$UNITY-mono-armv7.apk" \
+    || fail "Could not unpack Unity's player from the donors (see patchlog.txt)."
+  echo "70e113ef3db212451f69881194381cdbe742720e52125216b7b46bc5bd2b6e22  $PLAYER_LIBS/libmain.so
+79eddea99a16ceeac6d590df318baba769a1d00aaa10f7858d45e82bd28096db  $PLAYER_LIBS/libunity.so" | sha256sum -c \
+    || fail "Unity's player is not the one this port was made with."
   touch "$W/.step_player"
 fi
 
@@ -79,31 +95,42 @@ if [ ! -f "$W/.step_convert" ]; then
   touch "$W/.step_convert"
 fi
 
-# 4. the APK and OBB the player reads, with the port's code patches and helper
+# 4. the game's code with the port's patches, and the port's helper
+if [ ! -f "$W/.step_code" ]; then
+  step "patching the game's code"
+  chmod +x "$S/codepatch"
+  rm -rf "$MP.tmp"
+  "$S/codepatch" --target=android $([ -f "$W/.dlc_files" ] && echo --steam-dlc) "$D/Managed" "$MP.tmp" && cp "$S/CupheadPort.dll" "$MP.tmp/" \
+    && rm -rf "$MP" && mv "$MP.tmp" "$MP" || fail "Patching the game's code failed (see patchlog.txt)."
+  touch "$W/.step_code"
+fi
+
+# 5. the APK the player reads, with the game's assemblies (the patched Assembly-CSharp, the
+# helper) and Mono's 4.x class libraries instead of the game's 2.0 ones, with Mono's Linux config
 if [ ! -f "$W/.step_package" ]; then
   step "packing the game"
-  chmod +x "$S/codepatch"
-  DLC=; [ -f "$W/.dlc_files" ] && DLC=--steam-dlc
+  CL=(); for f in "$M64"/classlibs/*.dll; do CL+=(--managed-file "$f"); done
+  RT=(--mono64 --managed-file "$MP/Assembly-CSharp.dll" --managed-file "$MP/CupheadPort.dll" "${CL[@]}"
+      --mono-etc "$M64/etc" --dllmap SDL2=libSDL2-2.0.so.0)
   pm android-data --src "$D" --pkg "$P" --out "$W/android" --name Cuphead --package com.cupheadport.game \
-    --root-file animclips.txt --drop-missing-assembly GalaxyCSharp.dll --managed-file "$S/CupheadPort.dll" --game-managed "$D/Managed" \
-    --assembly-patch Assembly-CSharp.dll "env DOTNET_SYSTEM_GLOBALIZATION_INVARIANT=1 '$S/codepatch' --target=android $DLC {managed} {out}" \
-    --mono-etc "$GD/mono-etc" --dllmap SDL2=libSDL2-2.0.so.0 --consume-src --verify-bundles 2 --pack all --no-video-shader \
+    --root-file animclips.txt --drop-missing-assembly GalaxyCSharp.dll "${RT[@]}" --plugin-map "$S/plugins-il2cpp.json" \
+    --consume-src --verify-bundles 2 --pack all --no-video-shader \
     || { [ $? = 4 ] && fail "The card is too full to pack the game: free the space patchlog.txt names, then launch again to continue."
          fail "Packing the game failed (see patchlog.txt). Launch again to continue."; }
   touch "$W/.step_package"
 fi
 
-# 5. into place; the work files and the player's copy of the game are removed (the setup's tools
-# stay: they add the DLC when it comes later, setup/dlcscript)
+# 6. into arm64/; Mono, the work files and the player's copy of the game are removed (the setup's
+# tools stay: they add the DLC when it comes later, setup/dlcscript)
 step "installing"
-mkdir -p "$GAMEDIR/lib"
-for f in Libs/armeabi-v7a/libmain.so Libs/armeabi-v7a/libunity.so MonoLibs/armeabi-v7a/libmono.so; do
-  cp "$P/Variations/mono/Release/$f" "$GAMEDIR/lib/" || fail "Could not install Unity's player."
+mkdir -p "$A/lib"
+for f in "$PLAYER_LIBS/libmain.so" "$PLAYER_LIBS/libunity.so" "$M64/libil2cpp.so" "$M64/libmonobdwgc-2.0.so" "$M64/libMonoPosixHelper.so"; do
+  cp "$f" "$A/lib/" || fail "Could not install Unity's player."
 done
-[ -d "$W/android/zip/assets" ] && rm -rf "$GAMEDIR/assets"
-for f in "$W"/android/zip/*; do mv -f "$f" "$GAMEDIR/" || fail "Could not install $(basename "$f")."; done
-[ -f "$W/.dlc_files" ] && touch "$GAMEDIR/cuphead_dlc"
-rm -rf "$W" "$D" "$GD/mono-etc" "$GD"/*.pkg "$GD"/*.app "$GD"/goggame-*.info
-touch "$GAMEDIR/.cuphead_ready"
+[ -d "$W/android/zip/assets" ] && rm -rf "$A/assets"
+for f in "$W"/android/zip/*; do mv -f "$f" "$A/" || fail "Could not install $(basename "$f")."; done
+[ -f "$W/.dlc_files" ] && touch "$A/cuphead_dlc"
+rm -rf "$W" "$S/mono64" "$GD"/*.pkg "$GD"/*.app
+touch "$GAMEDIR/.cuphead_ready64"
 sync
 step "setup finished"

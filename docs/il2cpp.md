@@ -1,10 +1,10 @@
-# The 64-bit build (IL2CPP; in progress)
+# An IL2CPP build (retired draft)
 
-The port runs Cuphead's code on Unity's 32-bit ARM Android player with Mono, which needs a 32-bit
-userland on the handheld. Unity's 64-bit ARM Android players exist only for IL2CPP, so for
-64-bit-only firmwares the code is compiled ahead of time: [build64.sh](../build64.sh) (a draft, for
-a PC or Mac) does what [build.sh](../build.sh) does, with portmaster-unity's `pmunity il2cpp` between
-the code patches and the packing:
+Not used by the port, which runs the game's code on Unity's Mono for aarch64
+([technical.md](technical.md#the-player-and-mono)). This keeps what a draft found that compiled the code
+ahead of time with IL2CPP (`git show 6c8f621:build64.sh`, retired on 2026-11-27 with portmaster-unity's
+IL2CPP build in Docker). It ran `il2cpp` between the code patches and the packing. "The 32-bit build"
+below is the one releases had until 2026.11.01.2:
 
 ```
 codepatch --target=android (Assembly-CSharp)   the same patches as the 32-bit port

@@ -1,11 +1,11 @@
 #!/bin/bash
-# Adds The Delicious Last Course to a built game (run through PortMaster's patcher by Cuphead.sh or
-# launch64.txt when the DLC's files appear in gamedata/ after the setup: GOG's DLC installer, or a
+# Adds The Delicious Last Course to a built game (run through PortMaster's patcher by Cuphead.sh
+# when the DLC's files appear in gamedata/ after the setup: GOG's DLC installer, or a
 # Cuphead.app holding the DLC's bundles). The DLC is asset bundles only: they are converted like the
-# game's and packed as the patch OBB beside the built game (DLC_TARGET: $GAMEDIR, or arm64/), which
+# game's and packed as the patch OBB beside the built game (arm64/), which
 # Unity's player reads beside the main one, and the game's DLC check is switched on (cuphead_dlc,
 # GOG's .info file). The built game is not touched. Each step is marked done.
-GD="$GAMEDIR/gamedata"; S="$GAMEDIR/setup"; T="${DLC_TARGET:-$GAMEDIR}"; W="$GD/.dlc"; D="$W/Data"
+GD="$GAMEDIR/gamedata"; S="$GAMEDIR/setup"; T="$GAMEDIR/arm64"; W="$GD/.dlc"; D="$W/Data"
 Q=$(cat "$GAMEDIR/texture_quality.txt" 2>/dev/null); Q=${Q:-fast}           # (the game's own setup's)
 B="$D/StreamingAssets/AssetBundles"
 
