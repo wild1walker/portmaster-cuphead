@@ -64,32 +64,10 @@ if LC_ALL=C grep -aqi steam "$h"; then log "$h still has Steamworks stand-ins"; 
 # that setup-rs does not carry (crates.io's crates, Rust's standard library, musl, UnityPy)
 [ -f "$PM/setup-rs/tools/rs.sh" ] || { echo "$PM has no setup-rs (portmaster-unity's branch rust-setup)" >&2; exit 1; }
 log "the setup's tools (pmu, Docker)"
-rm -rf "$B/pmu"; mkdir -p "$B/pmu"
-RS_ROOT=${RS_ROOT:-$B} RS_MOUNTS= "$PM/setup-rs/tools/rs.sh" "$PM" bash -c '
-  set -euo pipefail
-  export CARGO_TARGET_DIR=/target/portmaster-cuphead PMU_TPK=$(ls /opt/unitypy/lzma.tpk /opt/pylibs/UnityPy/resources/lzma.tpk 2>/dev/null | head -1)
-  T=aarch64-unknown-linux-musl; O=/tmp/out; mkdir -p $O /build; cp -a . /build/setup-rs; cd /build/setup-rs
-  command -v "${TC_CXX:-none}" >/dev/null || { echo "ua-rust has no GCC 10 (TC_CXX; setup-rs/docker/Dockerfile.gcc10): the ASTC blocks would not all match" >&2; exit 1; }
-  cargo build -q --release --target $T -p pmu >&2
-  cp $CARGO_TARGET_DIR/$T/release/pmu $O/
-  cat $(ls /opt/unitypy/LICENSE /opt/pylibs/unitypy-*.dist-info/licenses/LICENSE 2>/dev/null | head -1) > $O/unitypy.txt
-  cat /usr/share/doc/musl/copyright > $O/musl.txt
-  cat $(ls -d /opt/cargo/registry/src/*/lz4-sys-1.9.4 | head -1)/liblz4/lib/LICENSE > $O/lz4.txt
-  MIT=$(sed /\<year\>/d $(rustc --print sysroot)/share/doc/rust/licenses/MIT.txt)
-  { echo "Rust standard library ($(rustc --version | cut -d" " -f2)): MIT or Apache-2.0, copyright the Rust project contributors"
-    echo; echo "$MIT"
-    cargo tree -q -p pmu --target $T -e normal,no-proc-macro --prefix none --no-dedupe --format "{p}|{l}" | grep -v "(/" | sort -u |
-    while IFS="|" read -r p l; do
-      n=${p% v*}; v=${p##* v}; d=$(ls -d /opt/cargo/registry/src/*/$n-$v | head -1)
-      printf "\n\n%s %s (%s)\n\n" "$n" "$v" "$l"
-      [ $n = lz4-sys ] && { printf "the lz4 library: LICENSE.lz4.txt. The crate (lz4-rs): Copyright (c) 2015 Artem V. Navrotskiy\n%s\n" "$MIT"; continue; }
-      f=; case "$l" in *MIT*) f=$(ls "$d"/LICEN[CS]E-MIT* "$d"/LICENSES/MIT* 2>/dev/null || true) ;; esac   # (MIT where offered)
-      [ -n "$f" ] || f=$(find "$d" -maxdepth 1 -type f \( -name "LICEN[CS]E*" -o -name "COPYING*" -o -name "UNLICENSE*" \) | sort)
-      [ -n "$f" ] || { echo "$n $v: no licence file" >&2; exit 1; }
-      cat $f
-    done; } > $O/rust-crates.txt
-  tar -c -C $O .' | tar -x -C "$B/pmu"
-[ -s "$B/pmu/pmu" ] || { echo "pmu was not built" >&2; exit 1; }
+# the setup's tools as every port ships them (portmaster-unity's build_pmu.sh, Docker): $B/pmu/pmu and
+# $B/pmu/licenses/LICENSE.*.txt, the licences of what is compiled into pmu
+rm -rf "$B/pmu"; "$PM/setup-rs/tools/build_pmu.sh" "$B/pmu" >&2
+[ -s "$B/pmu/pmu" ] && ls "$B/pmu/licenses/"LICENSE.*.txt >/dev/null || { echo "pmu was not built" >&2; exit 1; }
 
 log "assembling"
 Z="$OUT/zip"; rm -rf "$Z"; mkdir -p "$Z"
@@ -164,20 +142,11 @@ NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FO
 OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN
 CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 TXT
-V="$PM/setup-rs/vendor"                                    # in setup/pmu (portmaster-unity's THIRD_PARTY.md)
-{ echo "astc-encoder (Arm), compiled into setup/pmu"; echo; cat "$V/astc-encoder/LICENSE.txt"; } > "$L/LICENSE.astc-encoder.txt"
-{ echo "Pillow's libImaging/Resample.c, compiled into setup/pmu (its BCn decoder, ported: public domain)"; echo
-  cat "$V/pillow/LICENSE"; } > "$L/LICENSE.pillow.txt"
-{ echo "texture2ddecoder's crunch unpackers, compiled into setup/pmu"; echo; cat "$V/texture2ddecoder/LICENSE"
-  for f in "$V"/texture2ddecoder/src/Texture2DDecoder/{crunch,unitycrunch}/crn_decomp.h; do
-    printf '\n\n%s\n\n' "${f#$V/texture2ddecoder/src/Texture2DDecoder/}"
-    sed -n '/crn.* uses .*ZLIB license/,/This notice may not be removed/p' "$f" | sed 's#^ *// \{0,1\}##'
-  done; } > "$L/LICENSE.texture2ddecoder.txt"
-{ echo "optimized-routines (Arm): sinf, cosf, sincosf, compiled into setup/pmu"; echo; cat "$V/optimized-routines/LICENSE"; } > "$L/LICENSE.optimized-routines.txt"
-{ echo "lz4 1.9.4 (the crate lz4-sys), compiled into setup/pmu"; echo; cat "$B/pmu/lz4.txt"; } > "$L/LICENSE.lz4.txt"
-{ echo "UnityPy: its class id names and class database (resources/lzma.tpk), in setup/pmu"; echo; cat "$B/pmu/unitypy.txt"; } > "$L/LICENSE.unitypy.txt"
-{ echo "musl libc, linked into setup/pmu"; echo; cat "$B/pmu/musl.txt"; } > "$L/LICENSE.musl.txt"
-{ echo "The Rust crates (crates.io) and Rust's standard library compiled into setup/pmu"; echo; cat "$B/pmu/rust-crates.txt"; } > "$L/LICENSE.rust-crates.txt"
+# what is compiled into setup/pmu: build_pmu.sh's licence texts (one also in ua_host, e.g. libvpx: both texts)
+for f in "$B/pmu/licenses/"LICENSE.*.txt; do
+  n=$(basename "$f")
+  if [ -e "$L/$n" ]; then { printf '\n\nAlso compiled into setup/pmu:\n\n'; cat "$f"; } >> "$L/$n"; else cp "$f" "$L/"; fi
+done
 MS="$M64W/src/unity-2017.4-mbe"                            # Unity's Mono
 { echo "Unity's fork of Mono, branch unity-2017.4-mbe ($(cat "$MO/SOURCE.txt")): setup/mono64/2017.4/libmonobdwgc-2.0.so, libMonoPosixHelper.so"
   echo; cat "$MS/LICENSE"; printf '\n\n'; cat "$MS/PATENTS.TXT"; } > "$L/LICENSE.mono.txt"
@@ -189,7 +158,8 @@ MS="$M64W/src/unity-2017.4-mbe"                            # Unity's Mono
 # paths in the trimmed DLLs of an obj/ built before TrimmerRemoveSymbols: delete codepatch/obj)
 case $HOME in /Users/?*|/home/?*) H=$HOME ;; *) H=$HERE ;; esac
 for p in "$H" "$HERE" "$PM" "$OUT" /Users/ /Volumes/; do
-  if LC_ALL=C grep -r -a -l -F "$p" "$Z"; then log "the files above name $p: not packaged"; exit 1; fi
+  x=; case $p in /Users/|/Volumes/) x=--exclude=pmu ;; esac   # (pmu holds these two prefixes: its own check for them)
+  if LC_ALL=C grep -r -a -l -F $x "$p" "$Z"; then log "the files above name $p: not packaged"; exit 1; fi
 done
 # the setup's tools zipped, one archive a folder (PortMaster's repository then holds a few files
 # instead of hundreds; Cuphead.sh unpacks them before the first setup): all but pm/cuphead's scripts
